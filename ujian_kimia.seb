@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>startURL</key>
-  <string>https://DOMAIN-SEKOLAH-ANDA.netlify.app/siswa.html?seb=1</string>
+  <string>[https://hendrywoen.github.io/Chemistry_SR/siswa.html?seb=1](https://hendrywoen.github.io/Chemistry_SR/siswa.html?seb=1)</string>
   <key>createNewDesktop</key>
   <true/>
   <key>allowSwitchToApplications</key>
