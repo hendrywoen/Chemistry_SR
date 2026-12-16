@@ -1617,11 +1617,11 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
       const ns = document.getElementById('nav-student-page');
       const nt = document.getElementById('nav-teacher-page');
       if (page === 'student') {
-        ns.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-600 text-white shadow-sm transition flex items-center gap-1.5';
-        nt.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5';
+        if (ns) ns.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-600 text-white shadow-sm transition flex items-center gap-1.5';
+        if (nt) nt.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5';
       } else {
-        nt.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-600 text-white shadow-sm transition flex items-center gap-1.5';
-        ns.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5';
+        if (nt) nt.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-600 text-white shadow-sm transition flex items-center gap-1.5';
+        if (ns) ns.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5';
         const loggedIn = !!currentAdmin;
         document.getElementById('teacher-login-view').classList.toggle('hidden', loggedIn);
         document.getElementById('teacher-dashboard-view').classList.toggle('hidden', !loggedIn);
