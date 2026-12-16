@@ -1,0 +1,25 @@
+PANDUAN MENJALANKAN KIMIAADAPTIF AI SECARA ONLINE (GRATIS)
+==============================================================
+
+LANGKAH 1 — Pasang Backend Online (Google Apps Script)
+1. Buka https://script.google.com dan buat "New Project".
+2. Hapus kode bawaan, lalu salin-tempel seluruh isi file `Code.gs`.
+3. Buka menu Project Settings (ikon roda gigi) -> bagian Script Properties -> Add script property:
+   - Property: GEMINI_API_KEY
+   - Value: <masukkan Gemini API Key Anda>
+4. Klik Deploy -> New deployment -> pilih tipe "Web app":
+   - Execute as: Me
+   - Who has access: Anyone
+5. Salin URL Web App yang muncul (berakhiran `/exec`).
+
+LANGKAH 2 — Upload Halaman Web ke Hosting Gratis (Netlify / Vercel / GitHub Pages)
+1. Unggah file `guru.html`, `siswa.html`, dan `ujian_kimia.seb` ke Netlify Drop (https://app.netlify.com/drop) atau GitHub Pages.
+2. Anda akan mendapat link online, misalnya: `https://kimia-sman.netlify.app`.
+
+LANGKAH 3 — Hubungkan Guru, Siswa & SEB
+1. Buka `https://kimia-sman.netlify.app/guru.html` -> Tab 2 (Pengaturan AI, Waktu & TP).
+2. Tempel URL Google Apps Script ke kolom "URL Backend Online (Google Apps Script Web App)".
+3. Isi kolom "URL File .seb" dengan `https://kimia-sman.netlify.app/ujian_kimia.seb`.
+4. Klik "Simpan Pengaturan Ujian" lalu klik "Kirim ke Cloud".
+5. Bagikan link `https://kimia-sman.netlify.app/siswa.html?api=<URL_APPS_SCRIPT_ANDA>` kepada siswa!
+   (Tips: Anda juga bisa mengisi `DEFAULT_CLOUD_URL` di dalam file `siswa.html` & `guru.html` sebelum diunggah agar siswa cukup membuka `siswa.html` tanpa parameter `?api=`).
