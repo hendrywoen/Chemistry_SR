@@ -1084,6 +1084,10 @@
         if (cloudRes && cloudRes.ok && cloudRes.question) {
           return cloudRes.question;
         }
+        if (cloudRes && cloudRes.error && !window._warnedCloudAiErr) {
+          window._warnedCloudAiErr = true;
+          showToast('Cloud Gemini AI gagal: ' + cloudRes.error + ' — memakai bank topik lokal.', 'warning');
+        }
       }
       const apiKey = (appState.settings.geminiKey || '').trim();
       if (apiKey) {
@@ -1102,7 +1106,7 @@
 ${schemaByType[questionType] || schemaByType.mcq}
 
 ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
-1. Soal HARUS 100% mengukur kompetensi pada TP dan Indikator Soal di bawah ini.
+1. Soal HARUS 100% mengukur kompetensi pada TP dan Indikator Soal di bawah ini, termasuk metode/kondisi spesifik yang diminta indikator (misal: suasana asam/basa, metode ion-elektron, perbandingan koefisien, ion poliatomik, jenis gambar/grafik, dsb.). Jangan menyimpang ke topik lain!
 2. LANGSUNG tulis kalimat soal/data/kasus kimia autentik seperti soal ujian sesungguhnya! JANGAN pernah menyebut kode TP ("TP-10.1"), kata "indikator", atau frasa seperti "Berdasarkan tujuan pembelajaran...", "Mengacu pada TP...", atau "terkait indikator...".
 3. JANGAN menulis awalan kurung siku seperti "[C4 · ...]" pada pokok soal.
 4. Jumlah pilihan/pernyataan/pasangan WAJIB persis sesuai skema di atas (${questionType === 'mcq' ? cfg.mcqOpts + ' opsi' : questionType === 'mcma' ? cfg.mcmaOpts + ' opsi' : questionType === 'matrix' ? cfg.matrixRows + ' pernyataan' : questionType === 'matching' ? cfg.matchLeft + ' soal premis dan ' + cfg.matchRight + ' total opsi pasangan kanan' : 'isian singkat'}).
@@ -1123,11 +1127,16 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
             });
           }
 
-          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.7 } })
-          });
+          const clientModels = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+          let res = null;
+          for (const mdl of clientModels) {
+            res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } })
+            });
+            if (res.ok) break;
+          }
           if (res.ok) {
             const data = await res.json();
             const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -1188,8 +1197,8 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
       if (/termokimia|entalpi|kalor\b|eksoterm|endoterm|hess|\bsuhu\b|perpindahan kalor/.test(topicTxt)) bankTopic = 'termo';
       else if (/\bkesetimbangan\b|\bkc\b|\bkp\b|le chatelier/.test(topicTxt)) bankTopic = 'kesetimbangan';
       else if (/\blaju\b|katalis|tumbukan|\borde\b/.test(topicTxt)) bankTopic = 'laju';
+      else if (/redoks|oksidasi|reduksi|ion-elektron|setengah reaksi|biloks|volta|elektrolisis|elektrokimia/.test(topicTxt)) bankTopic = 'redoks';
       else if (/\basam\b|\bbasa\b|\bph\b|titrasi|penyangga|hidrolisis/.test(topicTxt)) bankTopic = 'asambasa';
-      else if (/redoks|oksidasi|reduksi|volta|elektrolisis|elektrokimia|biloks/.test(topicTxt)) bankTopic = 'redoks';
       else if (/hidrokarbon|alkana|alkena|alkuna|isomer|minyak bumi/.test(topicTxt)) bankTopic = 'hidrokarbon';
       else if (/ikatan|ionik|kovalen|lewis|kepolaran|bentuk molekul/.test(topicTxt)) bankTopic = 'ikatan';
       else if (/ionisasi|konfigurasi|\batom\b|\bspu\b|elektron valensi|\bperiode\b|\bgolongan\b/.test(topicTxt)) bankTopic = 'atom';
@@ -1450,10 +1459,16 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
           fillAns: ['11', '11,0']
         },
         redoks: {
-          mcqStem: 'Pada senyawa kalium dikromat (K<sub>2</sub>Cr<sub>2</sub>O<sub>7</sub>), bilangan oksidasi atom kromium (Cr) adalah ....',
-          mcqOpts: ['+6', '+3', '+4', '+7', '+2', '+5'],
+          mcqStem: /setara|penyetaraan|ion-elektron|setengah reaksi|koefisien/.test(topicTxt)
+            ? 'Perhatikan reaksi redoks belum setara dalam suasana asam berikut: MnO<sub>4</sub><sup>-</sup>(aq) + Fe<sup>2+</sup>(aq) → Mn<sup>2+</sup>(aq) + Fe<sup>3+</sup>(aq). Setelah disetarakan dengan metode ion-elektron, perbandingan koefisien MnO<sub>4</sub><sup>-</sup> : Fe<sup>2+</sup> : H<sup>+</sup> adalah ....'
+            : 'Pada senyawa kalium dikromat (K<sub>2</sub>Cr<sub>2</sub>O<sub>7</sub>), bilangan oksidasi atom kromium (Cr) adalah ....',
+          mcqOpts: /setara|penyetaraan|ion-elektron|setengah reaksi|koefisien/.test(topicTxt)
+            ? ['1 : 5 : 8', '1 : 5 : 4', '2 : 5 : 8', '1 : 3 : 6', '2 : 3 : 4', '1 : 2 : 4']
+            : ['+6', '+3', '+4', '+7', '+2', '+5'],
           mcqAns: 0,
-          mcqExp: '2(+1) + 2(biloks Cr) + 7(-2) = 0 → 2(biloks Cr) = +12 → biloks Cr = +6.',
+          mcqExp: /setara|penyetaraan|ion-elektron|setengah reaksi|koefisien/.test(topicTxt)
+            ? 'Reduksi: MnO₄⁻ + 8H⁺ + 5e⁻ → Mn²⁺ + 4H₂O; Oksidasi: 5Fe²⁺ → 5Fe³⁺ + 5e⁻. Persamaan setara: MnO₄⁻ + 5Fe²⁺ + 8H⁺ → Mn²⁺ + 5Fe³⁺ + 4H₂O (perbandingan 1 : 5 : 8).'
+            : '2(+1) + 2(biloks Cr) + 7(-2) = 0 → 2(biloks Cr) = +12 → biloks Cr = +6.',
           mcmaStem: 'Perhatikan reaksi redoks: Zn(s) + Cu<sup>2+</sup>(aq) → Zn<sup>2+</sup>(aq) + Cu(s). Manakah pernyataan yang benar mengenai reaksi tersebut?',
           mcmaOpts: ['Logam Zn mengalami oksidasi menjadi ion Zn<sup>2+</sup>', 'Ion Cu<sup>2+</sup> bertindak sebagai oksidator', 'Bilangan oksidasi Cu berubah dari +2 menjadi 0', 'Logam Zn bertindak sebagai oksidator', 'Elektron mengalir dari Zn menuju ion Cu<sup>2+</sup>', 'Reaksi berlangsung tanpa disertai serah terima elektron'],
           mcmaAns: [0, 1, 2, 4],
