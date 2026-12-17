@@ -2872,8 +2872,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
 
       // Sync Class Dropdowns & Dynamic Class Tabs for Tab 3 & Tab 4
       if (!Array.isArray(appState.classes)) appState.classes = JSON.parse(JSON.stringify(INITIAL_STATE.classes));
-      switchMainPage("teacher");
-    syncClassDropdowns();
+      syncClassDropdowns();
       const classes = appState.classes;
       if (classes.length && (!window.activeTeacherClass || !classes.includes(window.activeTeacherClass))) {
         window.activeTeacherClass = classes[0];
@@ -3995,7 +3994,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
       if (ok && !document.getElementById('page-teacher').classList.contains('hidden')) renderTeacherAll();
     });
 
-    document.getElementById('nav-student-page').addEventListener('click', () => switchMainPage('student'));
+    // nav-student-page links directly to siswa.html in Portal Guru
     document.getElementById('nav-teacher-page').addEventListener('click', () => switchMainPage('teacher'));
 
 
@@ -4629,6 +4628,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
       }
     }
 
+    switchMainPage("teacher");
     syncClassDropdowns();
     lucide.createIcons();
   </script>
