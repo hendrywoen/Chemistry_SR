@@ -1080,9 +1080,12 @@
       const cloudUrl = getCloudUrl();
       if (cloudUrl) {
         const imgPayload = stemImageObj && stemImageObj.dataUrl ? { dataUrl: stemImageObj.dataUrl, layout: stemImageObj.layout } : null;
-        const cloudRes = await cloudRequest('generateAI', { kisi, targetLevel, questionType, variationIndex, shapeCfg: cfg, stemImageObj: imgPayload });
-        if (cloudRes && cloudRes.ok && cloudRes.question) {
-          return cloudRes.question;
+        let cloudRes = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          cloudRes = await cloudRequest('generateAI', { kisi, targetLevel, questionType, variationIndex, shapeCfg: cfg, stemImageObj: imgPayload });
+          if (cloudRes && cloudRes.ok && cloudRes.question) {
+            return cloudRes.question;
+          }
         }
         if (cloudRes && cloudRes.error && !window._warnedCloudAiErr) {
           window._warnedCloudAiErr = true;
@@ -1168,16 +1171,24 @@ ${schemaByType[questionType] || schemaByType.mcq}
             res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(apiKey)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'HIGH' } } })
+              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'HIGH' } } })
             });
             if (res.ok) break;
           }
           if (res.ok) {
             const data = await res.json();
-            const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+            const candParts = data?.candidates?.[0]?.content?.parts || [];
+            const nonThoughtParts = candParts.filter(p => p && !p.thought && typeof p.text === 'string' && p.text.trim());
+            const rawText = nonThoughtParts.length ? nonThoughtParts[nonThoughtParts.length - 1].text : (candParts[0]?.text || '');
+            const cleanedRaw = String(rawText).replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+            const jsonMatch = cleanedRaw.match(/\{[\s\S]*\}/);
             if (jsonMatch) {
-              const parsed = JSON.parse(jsonMatch[0]);
+              let parsed = null;
+              try {
+                parsed = JSON.parse(jsonMatch[0]);
+              } catch (_) {
+                parsed = JSON.parse(jsonMatch[0].replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' '));
+              }
               const cleanStem = (parsed.stem || '').replace(/^\s*\[[^\]]+\]\s*/g, '').trim();
               const baseQ = {
                 id: uid,
@@ -3759,10 +3770,47 @@ ${schemaByType[questionType] || schemaByType.mcq}
       }
 
       let createdCount = 0;
-      const BATCH_SIZE = 3;
-      for (let start = 0; start < jobs.length; start += BATCH_SIZE) {
-        const batch = jobs.slice(start, start + BATCH_SIZE);
-        const results = await Promise.all(batch.map(async (job) => {
+      const cloudUrlNow = getCloudUrl();
+      const textJobs = jobs.filter(j => !j.pickedImg);
+      const imgJobs = jobs.filter(j => j.pickedImg);
+
+      // Process text-only jobs via generateAIBatch (2-3 questions per 1 Apps Script call!)
+      const API_BATCH = 3;
+      for (let start = 0; start < textJobs.length; start += API_BATCH) {
+        const chunk = textJobs.slice(start, start + API_BATCH);
+        let handled = false;
+        if (cloudUrlNow && chunk.length > 1) {
+          const bRes = await cloudRequest('generateAIBatch', {
+            jobs: chunk.map(j => ({ kisi: j.kisi, lvl: j.lvl, qType: j.qType, varIdx: j.varIdx })),
+            shapeCfg
+          });
+          if (bRes && bRes.ok && Array.isArray(bRes.questions) && bRes.questions.length > 0) {
+            bRes.questions.forEach(q => {
+              appState.questions.unshift(q);
+              createdCount++;
+            });
+            handled = true;
+          }
+        }
+        if (!handled) {
+          const results = await Promise.all(chunk.map(job =>
+            generateQuestionWithAI(job.kisi, job.lvl, job.qType, null, job.varIdx, shapeCfg)
+          ));
+          results.forEach(q => {
+            appState.questions.unshift(q);
+            createdCount++;
+          });
+        }
+        saveState();
+        renderTeacherAll();
+        if (createdCount < jobs.length) {
+          showToast(`Progres generate: ${createdCount}/${jobs.length} soal selesai...`, 'info');
+        }
+      }
+
+      // Process image jobs in parallel
+      if (imgJobs.length) {
+        const imgResults = await Promise.all(imgJobs.map(async (job) => {
           const newQ = await generateQuestionWithAI(job.kisi, job.lvl, job.qType, job.pickedImg, job.varIdx, shapeCfg);
           if (job.pickedImg && !newQ.image) {
             newQ.image = job.pickedImg.dataUrl;
@@ -3770,15 +3818,10 @@ ${schemaByType[questionType] || schemaByType.mcq}
           }
           return newQ;
         }));
-        results.forEach(q => {
+        imgResults.forEach(q => {
           appState.questions.unshift(q);
           createdCount++;
         });
-        saveState();
-        renderTeacherAll();
-        if (createdCount < jobs.length) {
-          showToast(`Progres generate: ${createdCount}/${jobs.length} soal selesai...`, 'info');
-        }
       }
 
       setActiveAiStemImage(null);
