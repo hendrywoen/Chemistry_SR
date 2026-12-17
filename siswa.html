@@ -47,7 +47,7 @@
           <i data-lucide="graduation-cap" class="w-4 h-4"></i>
           <span>Halaman Siswa</span>
         </button>
-        <button id="nav-teacher-page" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5">
+        <button id="nav-teacher-page" type="button" class="hidden" style="display:none !important" aria-hidden="true">
           <i data-lucide="shield-check" class="w-4 h-4"></i>
           <span>Halaman Guru</span>
         </button>
@@ -1662,7 +1662,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
     }
 
     // ==================== PAGE NAVIGATION ====================
-    function switchMainPage(page) {
+    function switchMainPage(page) { if (page === 'teacher') page = 'student';
       document.getElementById('page-student').classList.toggle('hidden', page !== 'student');
       document.getElementById('page-teacher').classList.toggle('hidden', page !== 'teacher');
       const ns = document.getElementById('nav-student-page');

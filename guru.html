@@ -43,11 +43,11 @@
       </div>
 
       <nav class="flex items-center gap-2 shrink-0">
-        <button id="nav-student-page" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-600 text-white shadow-sm transition flex items-center gap-1.5">
+        <a id="nav-student-page" href="siswa.html" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5">
           <i data-lucide="graduation-cap" class="w-4 h-4"></i>
           <span>Halaman Siswa</span>
-        </button>
-        <button id="nav-teacher-page" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition flex items-center gap-1.5">
+        </a>
+        <button id="nav-teacher-page" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-teal-600 text-white shadow-sm transition flex items-center gap-1.5">
           <i data-lucide="shield-check" class="w-4 h-4"></i>
           <span>Halaman Guru</span>
         </button>
@@ -4618,8 +4618,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
         if (added > 0) {
           saveState();
           pushConfigToCloud(true);
-          switchMainPage("teacher");
-    syncClassDropdowns();
+          syncClassDropdowns();
           renderTeacherAll();
           showToast(`Berhasil mengimpor ${added} siswa ke Daftar Akun Siswa Terdaftar${skipped ? ` (${skipped} duplikat dilewati)` : ''}.`, 'success');
         } else {
@@ -4630,7 +4629,6 @@ ${schemaByType[questionType] || schemaByType.mcq}
       }
     }
 
-    switchMainPage("teacher");
     syncClassDropdowns();
     lucide.createIcons();
   </script>
