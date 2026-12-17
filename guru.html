@@ -1094,27 +1094,62 @@
         try {
           const imgNote = stemImageObj && stemImageObj.dataUrl
             ? '\n- Gunakan gambar terlampir sebagai stimulus utama soal dan rujuk isi gambar tersebut secara langsung.'
-            : '';
+            : '\n- Jika stimulus berupa grafik/kurva atau skema eksperimen, sertakan inline <svg viewBox="0 0 640 360" style="background:#fff;max-width:100%;height:auto;border:1px solid #cbd5e1;border-radius:8px">...</svg> berlatar putih, garis tegas, font sans-serif, rasio 16:9 atau 4:3 (640x480), dengan sumbu X/Y (besaran, satuan, rentang, interval), label kurva/komponen alat, dan titik data eksplisit.';
           const schemaByType = {
-            mcq: `{"stem":"...","options":[...TEPAT ${cfg.mcqOpts} pilihan...],"answer":0,"explanation":"..."}`,
-            mcma: `{"stem":"...","options":[...TEPAT ${cfg.mcmaOpts} pernyataan...],"answers":[0,2],"explanation":"..."}`,
-            matrix: `{"stem":"...","rows":[...TEPAT ${cfg.matrixRows} objek {"text":"...","answer":"Benar"|"Salah"}...],"explanation":"..."}`,
-            matching: `{"stem":"...","pairs":[...TEPAT ${cfg.matchLeft} objek {"left":"...","right":"..."}...],"extraOptions":[...TEPAT ${Math.max(0, cfg.matchRight - cfg.matchLeft)} pengecoh kanan...],"explanation":"..."}`,
-            fill: '{"stem":"...","acceptedAnswers":["jawaban utama","variasi"],"explanation":"..."}'
+            mcq: `{"stimulus":"<HTML narasi 3-5 kalimat + tabel/SVG>","stem":"...","options":[...TEPAT ${cfg.mcqOpts} pilihan...],"answer":0,"explanation":"...","distractorAnalysis":["Opsi B (Nama Jebakan): jalur salah hitung/konsep lengkap",...]}`,
+            mcma: `{"stimulus":"<HTML narasi 3-5 kalimat + tabel/SVG>","stem":"...","options":[...TEPAT ${cfg.mcmaOpts} pernyataan...],"answers":[0,2],"explanation":"...","distractorAnalysis":["Opsi Salah (Nama Jebakan): jalur salah lengkap",...]}`,
+            matrix: `{"stimulus":"<HTML narasi 3-5 kalimat + tabel/SVG>","stem":"...","rows":[...TEPAT ${cfg.matrixRows} objek {"text":"...","answer":"Benar"|"Salah"}...],"explanation":"...","distractorAnalysis":["Pernyataan Salah (Nama Jebakan): jalur salah lengkap",...]}`,
+            matching: `{"stimulus":"<HTML narasi 3-5 kalimat + tabel/SVG>","stem":"...","pairs":[...TEPAT ${cfg.matchLeft} objek {"left":"...","right":"..."}...],"extraOptions":[...TEPAT ${Math.max(0, cfg.matchRight - cfg.matchLeft)} pengecoh kanan...],"explanation":"...","distractorAnalysis":["Pengecoh kanan: alasan miskonsepsi"]}`,
+            fill: '{"stimulus":"<HTML narasi 3-5 kalimat + tabel/SVG>","stem":"...","acceptedAnswers":["jawaban utama","variasi"],"explanation":"...","distractorAnalysis":["Kesalahan umum siswa yang harus diantisipasi"]}'
           };
-          const prompt = `Buat 1 soal Kimia SMA bertipe ${questionType.toUpperCase()} dalam bahasa Indonesia berformat JSON murni (tanpa markdown codefence) dengan struktur PERSIS:
+          const prompt = `Anda adalah penulis soal Kimia SMA standar AKM/HOTS profesional. Buat 1 soal bertipe ${questionType.toUpperCase()} dalam bahasa Indonesia berformat JSON murni (tanpa markdown codefence) dengan struktur PERSIS:
 ${schemaByType[questionType] || schemaByType.mcq}
 
-ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
-1. Soal HARUS 100% mengukur kompetensi pada TP dan Indikator Soal di bawah ini, termasuk metode/kondisi spesifik yang diminta indikator (misal: suasana asam/basa, metode ion-elektron, perbandingan koefisien, ion poliatomik, jenis gambar/grafik, dsb.). Jangan menyimpang ke topik lain!
-2. LANGSUNG tulis kalimat soal/data/kasus kimia autentik seperti soal ujian sesungguhnya! JANGAN pernah menyebut kode TP ("TP-10.1"), kata "indikator", atau frasa seperti "Berdasarkan tujuan pembelajaran...", "Mengacu pada TP...", atau "terkait indikator...".
-3. JANGAN menulis awalan kurung siku seperti "[C4 · ...]" pada pokok soal.
-4. Jumlah pilihan/pernyataan/pasangan WAJIB persis sesuai skema di atas (${questionType === 'mcq' ? cfg.mcqOpts + ' opsi' : questionType === 'mcma' ? cfg.mcmaOpts + ' opsi' : questionType === 'matrix' ? cfg.matrixRows + ' pernyataan' : questionType === 'matching' ? cfg.matchLeft + ' soal premis dan ' + cfg.matchRight + ' total opsi pasangan kanan' : 'isian singkat'}).
-5. Pilihan jawaban harus homogen, logis, bebas dari "Semua benar/salah", memakai PUEBI baku dan tag <sub>...</sub> untuk subskrip kimia.
+=== ATURAN WAJIB STIMULUS ===
+1. Selalu sertakan STIMULUS HTML berupa narasi otentik 3-5 kalimat (industri, laboratorium, kesehatan, lingkungan, atau teknologi) ditambah minimal satu TABEL HTML ber-border rapi (kolom, satuan, data presisi) ATAU grafik/skema eksperimen SVG.
+2. Cantumkan konstanta yang dibutuhkan menggunakan tag HTML baku (A<sub>r</sub>, M<sub>r</sub>, R, kalor jenis, dll.; jangan memakai sintaks LaTeX mentah $...$).
+3. Kalimat tanya WAJIB mengunci stimulus, misal: "Berdasarkan data/grafik/tabel tersebut, ...".
+4. Stimulus HANYA berisi data mentah. Hasil hitung, besaran turunan, kesimpulan yang ditanyakan, dan nilai yang sama dengan opsi DILARANG tampil di kolom tabel, sumbu, garis bantu, anotasi, legenda, judul, maupun narasi. Gunakan judul netral (mis. "Hubungan [A] terhadap waktu").
+5. Opsi tidak boleh terjawab hanya dari membaca stimulus secara langsung; antarsoal tidak saling membocorkan.
+6. Aturan visual SVG (bila memakai grafik/skema): tentukan jenis visual, sumbu X/Y (besaran, satuan, rentang, interval), kurva (jumlah, label, warna, gaya), titik data lengkap, komponen diagram (alat, bahan, label, posisi). DILARANG menulis hasil hitung, kunci, kesimpulan, atau penanda jawaban pada SVG. Gunakan latar putih, garis tegas, font sans-serif, rasio 4:3 atau 16:9.${imgNote}
+
+=== ATURAN WAJIB DISTRAKTOR (MCQ, MCMA, MATRIKS B/S) ===
+1. Tiap distraktor/pernyataan salah HARUS merupakan hasil nyata SATU kesalahan berpikir atau salah hitung terdokumentasi yang benar-benar dialami siswa (hitung jalur salahnya sampai selesai, jangan mengarang angka).
+2. Menarik bagi siswa yang belum paham tetapi tidak bagi yang paham; setara dengan kunci dalam bentuk, satuan, kerincian, dan panjang.
+3. Satu jebakan per opsi dan berbeda antaropsi; salah mutlak (tidak benar sebagian, tidak bisa dibela pakar).
+4. DILARANG memakai kata mutlak ("selalu", "tidak pernah"), petunjuk tata bahasa/kata kunci pembocor kunci, "semua/tidak ada yang benar", negasi tak perlu, opsi gabungan, atau opsi pengisi.
+5. Pada MCMA dan Matriks B/S: setiap opsi/pernyataan memuat SATU gagasan, berdiri sendiri, tanpa negasi ganda, dan pola jawaban antarnomor bervariasi.
+6. Catat jalur salah dan nama jebakan tiap distraktor secara ringkas pada array "distractorAnalysis" (ditampilkan sebagai Bagian B untuk guru).
+7. Cek akhir: revisi bila ada dua opsi bermakna sama atau opsi salah yang dapat dibela benar.
+
+=== KONSTRUKSI SOAL ===
+1. Pokok soal harus dirumuskan secara jelas dan tegas.
+2. Rumusan pokok soal dan pilihan jawaban harus merupakan pernyataan yang diperlukan saja.
+3. Pokok soal jangan memberi petunjuk ke arah jawaban yang benar.
+4. Pokok soal jangan mengandung pernyataan yang bersifat negatif ganda.
+5. Panjang rumusan pilihan jawaban harus relatif sama.
+6. Pilihan jawaban jangan mengandung pernyataan "semua pilihan jawaban di atas salah" atau "semua pilihan jawaban di atas benar".
+7. Pilihan jawaban yang berbentuk angka atau waktu harus disusun berdasarkan urutan besar kecilnya nilai angka tersebut atau kronologisnya.
+8. Gambar, grafik, tabel, diagram, dan sejenisnya yang terdapat pada soal harus jelas dan berfungsi.
+9. Jika dari satu stimulus akan dibuat soal lebih dari satu, maka butir soal berikutnya jangan bergantung pada jawaban soal sebelumnya.
+
+=== BAHASA & ETIKA ===
+1. Setiap soal harus menggunakan bahasa yang sesuai dengan kaidah bahasa Indonesia (PUEBI).
+2. Jangan menggunakan bahasa yang berlaku setempat jika soal akan digunakan untuk daerah lain atau nasional.
+3. Setiap soal harus menggunakan bahasa yang komunikatif.
+4. Setiap pilihan jawaban jangan mengulang kata atau frase yang bukan merupakan satu kesatuan pengertian.
+5. Gambar, kalimat, atau slogan tidak mengandung unsur iklan.
+6. Cerita atau kalimat tidak mengandung unsur kekerasan, pornografi, SARA, dan politik.
+
+=== KAIDAH POKOK SOAL & ACUAN KISI-KISI ===
+1. Soal HARUS 100% mengukur kompetensi pada TP dan Indikator Soal di bawah ini, termasuk metode/kondisi spesifik (suasana asam/basa, metode ion-elektron, perbandingan koefisien, ion poliatomik, dll.).
+2. LANGSUNG tulis kasus kimia otentik! JANGAN pernah menyebut kode TP, kata "indikator", "Berdasarkan tujuan pembelajaran...", atau awalan "[C4 · ...]".
+3. Jumlah pilihan/pernyataan/pasangan WAJIB persis: ${questionType === 'mcq' ? cfg.mcqOpts + ' opsi' : questionType === 'mcma' ? cfg.mcmaOpts + ' opsi' : questionType === 'matrix' ? cfg.matrixRows + ' pernyataan' : questionType === 'matching' ? cfg.matchLeft + ' soal premis dan ' + cfg.matchRight + ' total opsi pasangan kanan' : 'isian singkat'}.
+4. Gunakan PUEBI baku serta tag <sub>...</sub> dan <sup>...</sup> untuk rumus/ion kimia.
 - Jenjang/Kelas: ${kisi.jenjang}
-- TP (acuan materi saja, jangan dikutip ke dalam soal): ${kisi.tp}
-- Indikator Soal (acuan materi saja, jangan dikutip ke dalam soal): ${kisi.indikator}
-- Level Kognitif: ${targetLevel} · Variasi ke-${variationIndex}.${imgNote}`;
+- TP (acuan materi saja, jangan dikutip): ${kisi.tp}
+- Indikator Soal (acuan WAJIB 100%, jangan dikutip literal): ${kisi.indikator}
+- Level Kognitif: ${targetLevel} · Variasi ke-${variationIndex}.`;
 
           const parts = [{ text: prompt }];
           if (stemImageObj && stemImageObj.dataUrl && stemImageObj.dataUrl.includes(',')) {
@@ -1133,7 +1168,7 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
             res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(apiKey)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0.4 } })
+              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'HIGH' } } })
             });
             if (res.ok) break;
           }
@@ -1150,11 +1185,12 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
                 level: targetLevel,
                 type: questionType,
                 source: 'ai',
-                stimulus: '',
+                stimulus: String(parsed.stimulus || '').trim(),
                 stem: cleanStem,
                 image: stemImageObj ? stemImageObj.dataUrl : '',
                 imageLayout: stemImageObj ? stemImageObj.layout : undefined,
-                explanation: parsed.explanation || ''
+                explanation: parsed.explanation || '',
+                distractorAnalysis: Array.isArray(parsed.distractorAnalysis) ? parsed.distractorAnalysis.map(String) : []
               };
               if (questionType === 'mcq' && baseQ.stem && Array.isArray(parsed.options) && parsed.options.length >= 2) {
                 baseQ.options = parsed.options.slice(0, cfg.mcqOpts);
@@ -3156,6 +3192,7 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
           <div class="font-semibold text-slate-900 leading-relaxed chem-sub">${q.stem}</div>
           ${bodyDetailsHtml}
           ${q.explanation ? `<div class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] leading-relaxed"><strong>Pembahasan:</strong> ${q.explanation}</div>` : ''}
+          ${Array.isArray(q.distractorAnalysis) && q.distractorAnalysis.length ? `<div class="px-2.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-[11px] leading-relaxed space-y-1"><div class="font-bold">Bagian B — Analisis Jalur Salah &amp; Jebakan Distraktor:</div><ul class="list-disc pl-4 space-y-0.5">${q.distractorAnalysis.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
         `;
         d.querySelector('.q-img-btn').addEventListener('click', () => openImageStudioForQuestion(q));
         d.querySelector('.q-active-chk').addEventListener('change', (e) => {
@@ -3701,9 +3738,9 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
 
       const clsStemImg = getActiveAiStemImage();
       const clsStemList = getActiveAiStemList();
+      const shapeCfg = getAiShapeConfig();
+      const jobs = [];
       let seqNo = 0;
-      let createdCount = 0;
-
       for (const item of planItems) {
         const lvl = item.kisi.levelAwal || 'C4';
         for (let i = 0; i < item.count; i++) {
@@ -3718,14 +3755,30 @@ ATURAN WAJIB & KAIDAH PENULISAN SOAL YANG BAIK:
               if (emptyPool.length) pickedImg = emptyPool[Math.floor(Math.random() * emptyPool.length)];
             }
           }
-          const shapeCfg = getAiShapeConfig();
-          const newQ = await generateQuestionWithAI(item.kisi, lvl, item.qType, pickedImg, i + 1, shapeCfg);
-          if (pickedImg && !newQ.image) {
-            newQ.image = pickedImg.dataUrl;
-            newQ.imageLayout = { ...pickedImg.layout };
+          jobs.push({ kisi: item.kisi, lvl, qType: item.qType, pickedImg, varIdx: i + 1 });
+        }
+      }
+
+      let createdCount = 0;
+      const BATCH_SIZE = 3;
+      for (let start = 0; start < jobs.length; start += BATCH_SIZE) {
+        const batch = jobs.slice(start, start + BATCH_SIZE);
+        const results = await Promise.all(batch.map(async (job) => {
+          const newQ = await generateQuestionWithAI(job.kisi, job.lvl, job.qType, job.pickedImg, job.varIdx, shapeCfg);
+          if (job.pickedImg && !newQ.image) {
+            newQ.image = job.pickedImg.dataUrl;
+            newQ.imageLayout = { ...job.pickedImg.layout };
           }
-          appState.questions.unshift(newQ);
+          return newQ;
+        }));
+        results.forEach(q => {
+          appState.questions.unshift(q);
           createdCount++;
+        });
+        saveState();
+        renderTeacherAll();
+        if (createdCount < jobs.length) {
+          showToast(`Progres generate: ${createdCount}/${jobs.length} soal selesai...`, 'info');
         }
       }
 
