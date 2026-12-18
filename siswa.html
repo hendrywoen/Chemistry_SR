@@ -478,10 +478,17 @@
           <div class="rounded-xl border border-teal-200 bg-teal-50/60 p-3 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="text-[11px] font-bold text-teal-900">Pengaturan Jumlah Opsi &amp; Pasangan per Soal</div>
-              <button id="btn-save-ai-shape" type="button" class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm">
-                <i data-lucide="save" class="w-3 h-3"></i>
-                <span>Save Opsi</span>
-              </button>
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="ai-thinking-level" title="Kecepatan generate AI Gemini 4 Hydrogen" class="px-2 py-1 rounded-lg border border-teal-300 bg-white text-[11px] font-semibold text-teal-900">
+                  <option value="LOW" selected>Kecepatan: Cepat (&lt; 30 dtk)</option>
+                  <option value="MEDIUM">Kecepatan: Seimbang</option>
+                  <option value="HIGH">Kecepatan: Mendalam</option>
+                </select>
+                <button id="btn-save-ai-shape" type="button" class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-semibold flex items-center gap-1 shadow-sm">
+                  <i data-lucide="save" class="w-3 h-3"></i>
+                  <span>Save Opsi</span>
+                </button>
+              </div>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
               <div>
@@ -994,6 +1001,10 @@
     // Active Student Session
     let currentStudent = null;
     let currentAdmin = null;
+    try {
+      const savedAdm = localStorage.getItem('kimia_admin_session');
+      if (savedAdm) currentAdmin = JSON.parse(savedAdm);
+    } catch (e) { currentAdmin = null; }
     let examSession = null;
     let timerInterval = null;
 
@@ -1082,7 +1093,8 @@
         const imgPayload = stemImageObj && stemImageObj.dataUrl ? { dataUrl: stemImageObj.dataUrl, layout: stemImageObj.layout } : null;
         let cloudRes = null;
         for (let attempt = 0; attempt < 2; attempt++) {
-          cloudRes = await cloudRequest('generateAI', { kisi, targetLevel, questionType, variationIndex, shapeCfg: cfg, stemImageObj: imgPayload });
+          const thinkLvl = (document.getElementById('ai-thinking-level')?.value) || (appState.settings && appState.settings.aiThinkingLevel) || 'LOW';
+          cloudRes = await cloudRequest('generateAI', { kisi, targetLevel, questionType, variationIndex, shapeCfg: cfg, stemImageObj: imgPayload, thinkingLevel: thinkLvl });
           if (cloudRes && cloudRes.ok && cloudRes.question) {
             return cloudRes.question;
           }
@@ -1171,7 +1183,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
             res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${encodeURIComponent(apiKey)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: 'HIGH' } } })
+              body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: (document.getElementById('ai-thinking-level')?.value) || (appState.settings && appState.settings.aiThinkingLevel) || 'LOW' } } })
             });
             if (res.ok) break;
           }
@@ -2723,6 +2735,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
     document.querySelectorAll('.t-tab').forEach(btn => {
       btn.addEventListener('click', () => {
         const target = btn.dataset.ttab;
+        try { localStorage.setItem('kimia_active_ttab', target); } catch (e) {}
         document.querySelectorAll('.t-tab').forEach(b => {
           b.className = b === btn
             ? 't-tab w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-teal-600 text-white shadow-sm transition'
@@ -3253,6 +3266,8 @@ ${schemaByType[questionType] || schemaByType.mcq}
       setNumIf('ai-opt-matrix', shapeCfg.matrixRows || 3);
       setNumIf('ai-opt-match-left', shapeCfg.matchLeft || 3);
       setNumIf('ai-opt-match-right', shapeCfg.matchRight || 4);
+      const tlSel = document.getElementById('ai-thinking-level');
+      if (tlSel) tlSel.value = (appState.settings && appState.settings.aiThinkingLevel) || 'LOW';
       if (typeof renderAiStemPreview === 'function') renderAiStemPreview();
       if (typeof renderAiStemImageListTable === 'function') renderAiStemImageListTable();
 
@@ -3662,6 +3677,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
         return;
       }
       currentAdmin = found;
+      try { localStorage.setItem('kimia_admin_session', JSON.stringify(found)); } catch (e) {}
       e.target.reset();
       switchMainPage('teacher');
       showToast(`Selamat datang, ${found.username}!`, 'success');
@@ -3669,6 +3685,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
 
     document.getElementById('btn-teacher-logout').addEventListener('click', () => {
       currentAdmin = null;
+      try { localStorage.removeItem('kimia_admin_session'); } catch (e) {}
       switchMainPage('teacher');
       showToast('Anda keluar dari sesi Admin.', 'info');
     });
@@ -3774,38 +3791,22 @@ ${schemaByType[questionType] || schemaByType.mcq}
       const textJobs = jobs.filter(j => !j.pickedImg);
       const imgJobs = jobs.filter(j => j.pickedImg);
 
-      // Process text-only jobs via generateAIBatch (2-3 questions per 1 Apps Script call!)
-      const API_BATCH = 3;
-      for (let start = 0; start < textJobs.length; start += API_BATCH) {
-        const chunk = textJobs.slice(start, start + API_BATCH);
-        let handled = false;
-        if (cloudUrlNow && chunk.length > 1) {
-          const bRes = await cloudRequest('generateAIBatch', {
-            jobs: chunk.map(j => ({ kisi: j.kisi, lvl: j.lvl, qType: j.qType, varIdx: j.varIdx })),
-            shapeCfg
-          });
-          if (bRes && bRes.ok && Array.isArray(bRes.questions) && bRes.questions.length > 0) {
-            bRes.questions.forEach(q => {
-              appState.questions.unshift(q);
-              createdCount++;
-            });
-            handled = true;
+      const activeThinkLvl = (document.getElementById('ai-thinking-level')?.value) || (appState.settings && appState.settings.aiThinkingLevel) || 'LOW';
+      const PARALLEL_SIZE = activeThinkLvl === 'HIGH' ? 3 : 4;
+
+      // Run text-only jobs in parallel; render EVERY question immediately when finished (<30s UX!)
+      for (let start = 0; start < textJobs.length; start += PARALLEL_SIZE) {
+        const chunk = textJobs.slice(start, start + PARALLEL_SIZE);
+        await Promise.all(chunk.map(async (job) => {
+          const q = await generateQuestionWithAI(job.kisi, job.lvl, job.qType, null, job.varIdx, shapeCfg);
+          appState.questions.unshift(q);
+          createdCount++;
+          saveState();
+          renderTeacherAll();
+          if (createdCount < jobs.length) {
+            showToast(`Progres generate: ${createdCount}/${jobs.length} soal selesai...`, 'info');
           }
-        }
-        if (!handled) {
-          const results = await Promise.all(chunk.map(job =>
-            generateQuestionWithAI(job.kisi, job.lvl, job.qType, null, job.varIdx, shapeCfg)
-          ));
-          results.forEach(q => {
-            appState.questions.unshift(q);
-            createdCount++;
-          });
-        }
-        saveState();
-        renderTeacherAll();
-        if (createdCount < jobs.length) {
-          showToast(`Progres generate: ${createdCount}/${jobs.length} soal selesai...`, 'info');
-        }
+        }));
       }
 
       // Process image jobs in parallel
@@ -4550,6 +4551,8 @@ ${schemaByType[questionType] || schemaByType.mcq}
       if (el) {
         el.addEventListener('change', () => {
           appState.settings.aiShape = getAiShapeConfig();
+        const tlSelSave = document.getElementById('ai-thinking-level');
+        if (tlSelSave) appState.settings.aiThinkingLevel = tlSelSave.value;
           if (id === 'ai-opt-match-left' || id === 'ai-opt-match-right') {
             const rEl = document.getElementById('ai-opt-match-right');
             if (rEl && Number(rEl.value) < appState.settings.aiShape.matchLeft) {
@@ -4671,6 +4674,15 @@ ${schemaByType[questionType] || schemaByType.mcq}
       }
     }
 
+    if (currentAdmin) {
+      try {
+        const lastTab = localStorage.getItem('kimia_active_ttab');
+        if (lastTab) {
+          const tabBtn = document.querySelector(`.t-tab[data-ttab="${lastTab}"]`);
+          if (tabBtn) tabBtn.click();
+        }
+      } catch (e) {}
+    }
     syncClassDropdowns();
     lucide.createIcons();
   </script>
