@@ -485,7 +485,8 @@
                   <option value="HIGH">Berpikir: HIGH (paling teliti)</option>
                 </select>
                 <select id="ai-provider-mode" title="Mesin AI: Otomatis = Gemini dulu, Claude ikut berjalan bila Gemini lambat/gagal" class="px-2 py-1 rounded-lg border border-teal-300 bg-white text-[11px] font-semibold text-teal-900">
-                  <option value="auto" selected>Mesin: Otomatis (Gemini + cadangan Claude)</option>
+                  <option value="race" selected>Mesin: Balapan (Gemini &amp; Claude sekaligus, tercepat)</option>
+                  <option value="auto">Mesin: Otomatis (Claude ikut bila Gemini lambat)</option>
                   <option value="gemini">Mesin: Gemini saja</option>
                   <option value="claude">Mesin: Claude saja</option>
                 </select>
@@ -1105,7 +1106,7 @@
     //     Claude dipakai lebih dulu, lalu Gemini dicoba lagi otomatis setelah jeda.
     //  3) Level berpikir HIGH/MEDIUM/LOW tetap dipakai di KEDUA mesin
     //     (Gemini thinkingLevel; Claude adaptive thinking + effort low/medium/high).
-    const AI_HEDGE_MS = { LOW: 20000, MEDIUM: 35000, HIGH: 60000 };   // kapan Claude ikut berjalan
+    const AI_HEDGE_MS = { LOW: 12000, MEDIUM: 25000, HIGH: 45000 };   // kapan Claude ikut berjalan
     const AI_HARD_MS  = { LOW: 75000, MEDIUM: 100000, HIGH: 140000 }; // batas keras satu panggilan
     const AI_MAX_OUT  = { LOW: 8192, MEDIUM: 12288, HIGH: 16384 };    // token berpikir ikut terhitung
     const AI_EFFORT   = { LOW: 'low', MEDIUM: 'medium', HIGH: 'high' };
@@ -1116,8 +1117,8 @@
       return AI_MAX_OUT[v] ? v : 'LOW';
     }
     function getAiProviderMode() {
-      const v = (document.getElementById('ai-provider-mode')?.value) || (appState.settings && appState.settings.aiProvider) || 'auto';
-      return ['auto', 'gemini', 'claude'].includes(v) ? v : 'auto';
+      const v = (document.getElementById('ai-provider-mode')?.value) || (appState.settings && appState.settings.aiProvider) || 'race';
+      return ['race', 'auto', 'gemini', 'claude'].includes(v) ? v : 'race';
     }
     function noteAiProvider(r) {
       if (r && r.ok && r.provider && window._aiStats[r.provider] !== undefined) window._aiStats[r.provider]++;
@@ -1298,7 +1299,7 @@
       if (!run.gemini) return single('claude');
 
       // Mode otomatis & dua mesin tersedia
-      if (Date.now() < (window._geminiBadUntil || 0)) {
+      if (mode !== 'race' && Date.now() < (window._geminiBadUntil || 0)) {
         return (async () => {
           const c = await run.claude();
           if (isOk(c)) return c;
@@ -1318,7 +1319,7 @@
           run.claude().then(r => {
             pending--;
             if (isOk(r)) {
-              if (!done && geminiPendingRef.v) bumpGeminiStrike(); // Claude menang karena Gemini terlalu lambat
+              if (!done && geminiPendingRef.v && mode !== 'race') bumpGeminiStrike(); // Claude menang karena Gemini terlalu lambat
               finish(r);
             } else {
               errs.push('Claude: ' + (r && r.error));
@@ -1332,12 +1333,12 @@
           pending--; geminiPendingRef.v = false;
           if (isOk(r)) { if (!done) geminiGood(); finish(r); return; }
           errs.push('Gemini: ' + (r && r.error));
-          if (!done) bumpGeminiStrike();
+          if (!done && mode !== 'race') bumpGeminiStrike();
           clearTimeout(hedgeTimer);
           startClaude();
           if (pending === 0) finish({ ok: false, error: errs.join(' | ') });
         });
-        hedgeTimer = setTimeout(startClaude, AI_HEDGE_MS[level]);
+        hedgeTimer = setTimeout(startClaude, mode === 'race' ? 0 : AI_HEDGE_MS[level]);
       });
     }
 
@@ -1416,6 +1417,12 @@ ${schemaByType[questionType] || schemaByType.mcq}
 4. Setiap pilihan jawaban jangan mengulang kata atau frase yang bukan merupakan satu kesatuan pengertian.
 5. Gambar, kalimat, atau slogan tidak mengandung unsur iklan.
 6. Cerita atau kalimat tidak mengandung unsur kekerasan, pornografi, SARA, dan politik.
+
+=== BATAS PANJANG (agar generate cepat) ===
+1. Keluarkan HANYA JSON; jangan menulis proses berpikir atau teks di luar JSON.
+2. "explanation" maksimal 3 kalimat; setiap butir "distractorAnalysis" maksimal 1 kalimat.
+3. Tabel HTML ringkas (maksimal 6 baris, tanpa style berlebihan); SVG hanya bila indikator menuntut grafik/skema (maksimal sekitar 35 elemen).
+4. Narasi stimulus 3-4 kalimat padat.
 
 === KAIDAH POKOK SOAL & ACUAN KISI-KISI ===
 1. Soal HARUS 100% mengukur kompetensi pada TP dan Indikator Soal di bawah ini, termasuk metode/kondisi spesifik (suasana asam/basa, metode ion-elektron, perbandingan koefisien, ion poliatomik, dll.).
@@ -3461,6 +3468,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
           ${q.image ? `<div class="pt-1">${renderQuestionImageHtml(q.image, q.imageLayout)}</div>` : ''}
           <div class="font-semibold text-slate-900 leading-relaxed chem-sub">${q.stem}</div>
           ${bodyDetailsHtml}
+          ${q.needsKey && Array.isArray(q.options) ? `<div class="q-needkey px-2.5 py-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 text-[11px] flex flex-wrap items-center gap-1.5"><strong>Kunci jawaban belum ada di dokumen. Pilih kunci:</strong>${q.options.map((_, i) => `<button type="button" data-k="${i}" class="q-key-btn px-2 py-0.5 rounded bg-white border border-amber-400 hover:bg-amber-100 font-bold">${String.fromCharCode(65 + i)}</button>`).join('')}</div>` : ''}
           ${q.explanation ? `<div class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] leading-relaxed"><strong>Pembahasan:</strong> ${q.explanation}</div>` : ''}
           ${Array.isArray(q.distractorAnalysis) && q.distractorAnalysis.length ? `<div class="px-2.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-[11px] leading-relaxed space-y-1"><div class="font-bold">Bagian B — Analisis Jalur Salah &amp; Jebakan Distraktor:</div><ul class="list-disc pl-4 space-y-0.5">${q.distractorAnalysis.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
         `;
@@ -3470,6 +3478,14 @@ ${schemaByType[questionType] || schemaByType.mcq}
           saveState();
           renderTeacherAll();
         });
+        d.querySelectorAll('.q-key-btn').forEach(btn => btn.addEventListener('click', () => {
+          q.answer = Number(btn.dataset.k);
+          q.needsKey = false;
+          q.active = true;
+          saveState();
+          renderTeacherAll();
+          showToast(`Kunci soal ${q.id} diset ke ${String.fromCharCode(65 + q.answer)} dan soal diaktifkan.`, 'success');
+        }));
         d.querySelector('.q-del-btn').addEventListener('click', () => {
           appState.questions = appState.questions.filter(x => x.id !== q.id);
           saveState();
@@ -3516,7 +3532,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
       const tlSel = document.getElementById('ai-thinking-level');
       if (tlSel) tlSel.value = (appState.settings && appState.settings.aiThinkingLevel) || 'LOW';
       const pvSel = document.getElementById('ai-provider-mode');
-      if (pvSel) pvSel.value = (appState.settings && appState.settings.aiProvider) || 'auto';
+      if (pvSel) pvSel.value = (appState.settings && appState.settings.aiProvider) || 'race';
       if (typeof renderAiStemPreview === 'function') renderAiStemPreview();
       if (typeof renderAiStemImageListTable === 'function') renderAiStemImageListTable();
 
@@ -3662,10 +3678,31 @@ ${schemaByType[questionType] || schemaByType.mcq}
         const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
         let full = '';
         const pdfRows = [];
+        const pdfLines = [];
         for (let i = 1; i <= pdf.numPages; i++) {
           const page = await pdf.getPage(i);
           const content = await page.getTextContent();
           full += content.items.map(it => it.str).join(' ') + '\n';
+          {
+            // Susun baris per halaman dengan toleransi posisi-Y (subskrip/superskrip ikut satu baris)
+            const its = content.items.filter(it => it.str && it.str.trim() !== '').map(it => ({ x: it.transform[4], y: it.transform[5], w: it.width || 0, s: it.str }));
+            const lns = [];
+            its.forEach(it => {
+              let ln = lns.find(l => Math.abs(l.y - it.y) <= 4.5);
+              if (!ln) { ln = { y: it.y, items: [] }; lns.push(ln); }
+              ln.items.push(it);
+            });
+            lns.sort((a, b) => b.y - a.y).forEach(ln => {
+              ln.items.sort((a, b) => a.x - b.x);
+              let t = '', prevEnd = null;
+              ln.items.forEach(it => {
+                if (prevEnd !== null && it.x - prevEnd > 1.5) t += ' ';
+                t += it.s;
+                prevEnd = it.x + it.w;
+              });
+              pdfLines.push(t.trim());
+            });
+          }
           const lineMap = new Map();
           content.items.forEach(it => {
             const s = (it.str || '').trim();
@@ -3680,7 +3717,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
             pdfRows.push(items);
           });
         }
-        return { type: 'text', text: full, pdfRows };
+        return { type: 'text', text: full, pdfRows, pdfLines };
       }
       // Fallback for .doc or plain text
       const raw = await file.text();
@@ -3861,17 +3898,118 @@ ${schemaByType[questionType] || schemaByType.mcq}
       e.target.value = '';
     });
 
+    // ==================== PARSER BANK SOAL (PDF / DOCX / TXT) ====================
+    // Format yang dikenali:
+    //   1. Pertanyaan ...            (penomoran "1." atau "1)")
+    //   A. opsi  B. opsi  C. opsi  D. opsi   (per baris, atau sebaris sekaligus)
+    //   Kunci: B   /   Jawaban: B            (opsional, per soal)
+    //   Pembahasan: ...                       (opsional)
+    //   Kunci Jawaban: 1. B  2. C  3. A ...   (opsional, tabel kunci di akhir dokumen)
+    function escUploadHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function splitInlineOptions(line, startIdx) {
+      const re = /(?:^|\s)\(?([A-Ea-e])[.)]\s+/g;
+      const marks = [];
+      let m;
+      while ((m = re.exec(line)) !== null) marks.push({ letter: m[1].toUpperCase(), start: m.index, end: re.lastIndex });
+      if (!marks.length) return null;
+      // ambil rangkaian huruf berurutan mulai dari startIdx (A=0)
+      const seq = [];
+      let want = startIdx;
+      for (const mk of marks) {
+        if (mk.letter.charCodeAt(0) - 65 === want) { seq.push(mk); want++; }
+      }
+      if (!seq.length || seq[0].start !== marks[0].start || (line.slice(0, seq[0].start).trim() !== '')) return null;
+      if (seq.length < 2) return null;
+      return seq.map((mk, i) => line.slice(mk.end, i + 1 < seq.length ? seq[i + 1].start : line.length).trim());
+    }
+    function parseQuestionsFromLines(rawLines) {
+      const lines = (rawLines || []).map(l => String(l).replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const qStartRe = /^(?:soal\s*)?(?:no\.?\s*)?(\d{1,3})[.)]\s+(.+)$/i;
+      const optRe = /^\(?([A-Ea-e])[.)]\s*(.+)$/;
+      const keyRe = /^(?:kunci(?:\s*jawaban)?|jawaban(?:\s*benar)?|answer)\s*[:=]\s*\(?([A-Ea-e])\)?(?:[.)\s]|$)/i;
+      const explRe = /^(?:pembahasan|penjelasan|explanation)\s*[:=]?\s*(.*)$/i;
+      const keyHdrRe = /^(?:kunci\s*jawaban|lembar\s*jawaban)\b/i;
+      const pairRe = /(\d{1,3})\s*[.):\-]?\s*([A-Ea-e])(?![A-Za-z])/g;
+      const items = [];
+      const keyMap = {};
+      let cur = null, lastNum = 0, inKeyBlock = false;
+
+      const collectPairs = (txt) => {
+        let c = 0, m;
+        pairRe.lastIndex = 0;
+        while ((m = pairRe.exec(txt)) !== null) { keyMap[Number(m[1])] = m[2].toUpperCase().charCodeAt(0) - 65; c++; }
+        return c;
+      };
+      const flush = () => { if (cur) items.push(cur); cur = null; };
+
+      for (const line of lines) {
+        if (inKeyBlock) { collectPairs(line); continue; }
+        if (keyHdrRe.test(line)) {
+          pairRe.lastIndex = 0;
+          const pairs = (line.match(pairRe) || []).length;
+          if (pairs >= 2 || /^(?:kunci\s*jawaban|lembar\s*jawaban)\s*:?\s*$/i.test(line)) {
+            flush(); inKeyBlock = true; collectPairs(line); continue;
+          }
+        }
+        const km = line.match(keyRe);
+        if (km && cur) { cur.keyIdx = km[1].toUpperCase().charCodeAt(0) - 65; cur.mode = 'key'; continue; }
+        const em = line.match(explRe);
+        if (em && cur && (cur.options.length || cur.keyIdx !== undefined)) { cur.expl = (em[1] || '').trim(); cur.mode = 'expl'; continue; }
+        const qm = line.match(qStartRe);
+        if (qm && (lastNum === 0 || Number(qm[1]) === lastNum + 1 || Number(qm[1]) === 1) && !(cur && cur.mode === 'expl' && false)) {
+          flush();
+          lastNum = Number(qm[1]);
+          cur = { num: lastNum, stem: qm[2].trim(), options: [], expl: '', mode: 'stem' };
+          // opsi sebaris pada baris yang sama dengan soal tidak diasumsikan
+          continue;
+        }
+        if (!cur) continue;
+        if (cur.mode === 'expl') { cur.expl += (cur.expl ? ' ' : '') + line; continue; }
+        // opsi sebaris: "A. x B. y C. z D. w"
+        const inl = splitInlineOptions(line, cur.options.length);
+        if (inl) { inl.forEach(t => cur.options.push(t)); cur.mode = 'opt'; continue; }
+        const om = line.match(optRe);
+        if (om && om[1].toUpperCase().charCodeAt(0) - 65 === cur.options.length) {
+          cur.options.push(om[2].trim()); cur.mode = 'opt'; continue;
+        }
+        // lanjutan baris
+        if (cur.options.length && cur.mode === 'opt') cur.options[cur.options.length - 1] += ' ' + line;
+        else cur.stem += ' ' + line;
+      }
+      flush();
+
+      return items.filter(it => it.options.length >= 2).map(it => {
+        const keyIdx = it.keyIdx !== undefined ? it.keyIdx : keyMap[it.num];
+        const opts = it.options.slice(0, 6);
+        const hasKey = Number.isInteger(keyIdx) && keyIdx >= 0 && keyIdx < opts.length;
+        return {
+          num: it.num, stem: it.stem, options: opts,
+          answer: hasKey ? keyIdx : 0, hasKey, explanation: it.expl
+        };
+      });
+    }
+
     document.getElementById('upload-soal-file').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
       try {
+        showToast(`Membaca ${file.name}...`, 'info');
         const parsed = await extractUploadedFileText(file);
-        const defaultTp = appState.kisiKisi[0]?.id || 'TP-10.1';
-        if (parsed.type === 'json' && Array.isArray(parsed.data)) {
-          parsed.data.forEach((item, idx) => {
+        const activeCls = window.activeTeacherClass || (appState.classes && appState.classes[0]) || '';
+        const defaultTp = (appState.kisiKisi.find(k => k.jenjang === activeCls) || appState.kisiKisi[0] || {}).id || 'TP-10.1';
+        const stamp = Date.now().toString().slice(-5);
+        let added = 0, noKey = 0;
+
+        if (parsed.type === 'json') {
+          const arr = Array.isArray(parsed.data) ? parsed.data : (Array.isArray(parsed.data && parsed.data.questions) ? parsed.data.questions : []);
+          arr.forEach((item, idx) => {
             appState.questions.push({
-              id: item.id || `UP-${Date.now().toString().slice(-4)}${idx}`,
+              ...item,
+              id: item.id || `UP-${stamp}${idx}`,
               tpId: item.tpId || defaultTp,
+              className: item.className || activeCls,
               level: item.level || 'C4',
               source: 'upload',
               stimulus: item.stimulus || '',
@@ -3880,29 +4018,45 @@ ${schemaByType[questionType] || schemaByType.mcq}
               answer: Number(item.answer) || 0,
               explanation: item.explanation || ''
             });
+            added++;
           });
         } else {
-          const lines = (parsed.text || '').split(/\n+/).map(l => l.trim()).filter(l => l.length > 15).slice(0, 5);
-          if (lines.length === 0) throw new Error('Teks kosong');
-          lines.forEach((line, idx) => {
+          let lines = Array.isArray(parsed.pdfLines) && parsed.pdfLines.length ? parsed.pdfLines : String(parsed.text || '').split(/\n+/);
+          if (!lines.join('').trim()) {
+            showToast('File tidak berisi teks (kemungkinan hasil scan/gambar). Pakai "Upload / Crop Gambar & PDF" atau ubah ke .docx/.json.', 'error');
+            e.target.value = '';
+            return;
+          }
+          const qs = parseQuestionsFromLines(lines);
+          qs.forEach((q, idx) => {
+            if (!q.hasKey) noKey++;
             appState.questions.push({
-              id: `DOC-${Date.now().toString().slice(-4)}${idx}`,
+              id: `UP-${stamp}${idx}`,
               tpId: defaultTp,
+              className: activeCls,
               level: 'C4',
+              type: 'mcq',
               source: 'upload',
-              stimulus: `<span class="text-[11px] text-slate-500">Impor dari ${file.name}</span>`,
-              stem: line.slice(0, 220),
-              options: ['Opsi A (Sesuaikan)', 'Opsi B', 'Opsi C', 'Opsi D'],
-              answer: 0,
-              explanation: 'Soal diimpor dari dokumen.'
+              stimulus: '',
+              stem: escUploadHtml(q.stem),
+              options: q.options.map(escUploadHtml),
+              answer: q.answer,
+              explanation: escUploadHtml(q.explanation),
+              active: q.hasKey,
+              needsKey: !q.hasKey
             });
+            added++;
           });
         }
-        saveState();
-        renderTeacherAll();
-        showToast(`Soal dari ${file.name} berhasil ditambahkan!`, 'success');
+        if (!added) {
+          showToast('Soal tidak terbaca. Gunakan penomoran "1." dengan pilihan "A." - "D." dan baris "Kunci: B" (atau unggah .json).', 'error');
+        } else {
+          saveState();
+          renderTeacherAll();
+          showToast(`${added} soal dari ${file.name} ditambahkan ke kelas ${activeCls}.` + (noKey ? ` ${noKey} soal belum punya kunci (dinonaktifkan): pilih kunci pada kartu soal.` : ''), noKey ? 'warning' : 'success');
+        }
       } catch (err) {
-        showToast('Gagal membaca file soal.', 'error');
+        showToast('Gagal membaca file soal: ' + String((err && err.message) || err).slice(0, 100), 'error');
       }
       e.target.value = '';
     });
@@ -4037,6 +4191,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
       }
 
       let createdCount = 0, failedCount = 0;
+      const genT0 = Date.now();
       window._aiStats = { gemini: 0, claude: 0, local: 0 };
       const activeThinkLvl = getAiThinkLevel();
       // Worker pool: slot yang selesai langsung diisi job berikutnya (tanpa menunggu job terlambat dalam satu kelompok)
@@ -4076,7 +4231,7 @@ ${schemaByType[questionType] || schemaByType.mcq}
       saveState();
       renderTeacherAll();
       const st = window._aiStats;
-      showToast(`${createdCount} soal AI selesai (Gemini: ${st.gemini}, Claude cadangan: ${st.claude})${failedCount ? ', gagal: ' + failedCount : ''}.`, failedCount ? 'warning' : 'success');
+      showToast(`${createdCount} soal AI selesai (Gemini: ${st.gemini}, Claude: ${st.claude}) dalam ${Math.round((Date.now() - genT0) / 1000)} dtk${failedCount ? ', gagal: ' + failedCount : ''}.`, failedCount ? 'warning' : 'success');
     });
 
     function syncClassDropdowns() {
